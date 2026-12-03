@@ -1,0 +1,6 @@
+{
+  "name": "Live Sight — Multimodal AI Vision & Voice",
+  "description": "Real-time multimodal AI vision and voice system powered by Gemini Live API, streaming video, audio, and computer vision telemetry.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
