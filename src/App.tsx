@@ -132,6 +132,14 @@ export default function App() {
 
   useEffect(() => {
     checkBackendHealth();
+    const timer = setTimeout(() => {
+      startSensors().then(() => {
+        initiateLiveConnection();
+      }).catch((e) => {
+        console.warn('[LiveSight] Auto-start pending user interaction:', e);
+      });
+    }, 300);
+    return () => clearTimeout(timer);
   }, [checkBackendHealth]);
 
   // Асинхронный фоновый цикл компьютерного зрения (не блокирует 60 FPS интерфейса)
@@ -458,46 +466,16 @@ export default function App() {
         onFpsUpdate={setUiFps}
       />
 
-      {/* 3. ЭКРАН ЗАПУСКА СЕНСОРОВ */}
+      {/* 3. АВТОМАТИЧЕСКИЙ СТАРТ СЕНСОРОВ ПРИ КЛИКЕ, ЕСЛИ БЛОКИРУЕТ AUTOPLAY */}
       {!hasStartedSensors && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center p-6 bg-black/90 backdrop-blur-md">
-          <div className="max-w-md w-full p-6 rounded-2xl border border-cyan-500/40 bg-zinc-950/90 text-center space-y-5 shadow-[0_0_50px_rgba(6,182,212,0.25)] font-['JetBrains_Mono']">
-            {/* Голографический логотип */}
-            <div className="relative mx-auto flex h-20 w-20 items-center justify-center rounded-full border-2 border-cyan-400 bg-cyan-950/40 shadow-[0_0_25px_rgba(6,182,212,0.4)]">
-              <Sparkles className="h-9 w-9 text-cyan-300 animate-pulse" />
-              <div className="absolute -inset-2 rounded-full border border-cyan-500/30 animate-spin" />
-            </div>
-
-            <div className="space-y-2">
-              <h1 className="font-['Chakra_Petch'] text-2xl font-bold uppercase tracking-wider text-white">
-                LIVE SIGHT
-              </h1>
-              <p className="text-xs text-cyan-300/80 tracking-widest uppercase">
-                МУЛЬТИМОДАЛЬНЫЙ AI • ЗРЕНИЕ И ГОЛОС
-              </p>
-              <p className="text-xs text-zinc-400 font-sans leading-relaxed pt-2">
-                Синхронная передача видеокадров и голоса через Gemini Live API с непрерывным отслеживанием объектов, скорости и дистанции.
-              </p>
-            </div>
-
-            {permissionError && (
-              <div className="p-3 rounded-lg border border-rose-500/50 bg-rose-950/40 text-rose-300 text-xs flex items-center gap-2 text-left">
-                <ShieldAlert className="h-5 w-5 shrink-0 text-rose-400" />
-                <span>{permissionError}</span>
-              </div>
-            )}
-
-            <button
-              onClick={startSensors}
-              className="w-full flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-xl font-['Chakra_Petch'] font-bold text-sm tracking-wider uppercase text-white bg-gradient-to-r from-cyan-600 via-cyan-500 to-emerald-500 hover:from-cyan-500 hover:to-emerald-400 shadow-[0_0_25px_rgba(6,182,212,0.4)] transition-all active:scale-95"
-            >
-              <Play className="h-4 w-4 fill-white" />
-              <span>ВКЛЮЧИТЬ КАМЕРУ И ДАТЧИКИ</span>
-            </button>
-
-            <div className="text-[10px] text-zinc-500 uppercase tracking-widest">
-              ОПТИЧЕСКИЙ ТРЕКИНГ • ДИСТАНЦИЯ • СКОРОСТЬ
-            </div>
+        <div
+          onClick={() => {
+            startSensors().then(() => initiateLiveConnection());
+          }}
+          className="absolute inset-0 z-40 flex items-end justify-center pb-24 bg-black/40 backdrop-blur-[1px] cursor-pointer"
+        >
+          <div className="px-5 py-3 rounded-full border border-cyan-500/50 bg-black/85 text-cyan-300 text-xs font-['JetBrains_Mono'] font-bold tracking-wider uppercase animate-bounce shadow-[0_0_20px_rgba(6,182,212,0.4)]">
+            КОСНИТЕСЬ ЭКРАНА ДЛЯ АКТИВАЦИИ ПОТОКА AI
           </div>
         </div>
       )}

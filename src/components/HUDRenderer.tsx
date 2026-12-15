@@ -278,6 +278,30 @@ export const HUDRenderer: React.FC<HUDRendererProps> = ({
         ctx.fillText(distText, boxX + 8, distY + 14);
       });
 
+      // 3. Аудиовизуализация потока (Аудиоспектр / Волны в нижней части по центру)
+      if (audioPulse > 0.01) {
+        const barCount = 28;
+        const barW = 3;
+        const gap = 3;
+        const totalW = barCount * (barW + gap);
+        const startX = (width - totalW) / 2;
+        const startY = height - 90;
+
+        ctx.save();
+        ctx.fillStyle = audioOutputLevel > 0.05 ? 'rgba(236, 72, 153, 0.75)' : 'rgba(6, 182, 212, 0.75)';
+        ctx.shadowColor = audioOutputLevel > 0.05 ? 'rgba(236, 72, 153, 0.5)' : 'rgba(6, 182, 212, 0.5)';
+        ctx.shadowBlur = 8;
+
+        for (let i = 0; i < barCount; i++) {
+          const factor = Math.sin((i / barCount) * Math.PI + angleRef.current * 4) * 0.5 + 0.5;
+          const h = Math.max(4, audioPulse * 45 * factor + Math.random() * 6);
+          const bx = startX + i * (barW + gap);
+          const by = startY - h;
+          ctx.fillRect(bx, by, barW, h);
+        }
+        ctx.restore();
+      }
+
       ctx.restore();
       animFrameRef.current = requestAnimationFrame(render);
     };
