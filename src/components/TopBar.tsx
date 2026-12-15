@@ -18,29 +18,29 @@ interface TopBarProps {
 
 const STATUS_CONFIG: Record<ConnectionStatus, { label: string; dotClass: string; badgeClass: string }> = {
   connected: {
-    label: 'В ЭФИРЕ',
-    dotClass: 'bg-emerald-400 animate-pulse shadow-emerald-400/50 shadow-sm',
-    badgeClass: 'border-emerald-500/40 text-emerald-300 bg-emerald-950/40',
+    label: 'В ЭФИРЕ // LIVE',
+    dotClass: 'bg-orange-500 animate-pulse shadow-orange-500/50 shadow-sm',
+    badgeClass: 'border-orange-500/60 text-orange-400 bg-black/90 shadow-[0_0_12px_rgba(249,115,22,0.25)]',
   },
   connecting: {
     label: 'ПОДКЛЮЧЕНИЕ...',
     dotClass: 'bg-amber-400 animate-ping',
-    badgeClass: 'border-amber-500/40 text-amber-300 bg-amber-950/40',
+    badgeClass: 'border-amber-500/50 text-amber-300 bg-black/90',
   },
   reconnecting: {
-    label: 'ПОВТОР СВЯЗИ',
-    dotClass: 'bg-amber-400 animate-ping',
-    badgeClass: 'border-amber-500/40 text-amber-300 bg-amber-950/40',
+    label: 'СВЯЗЬ: АВТО-ПОВТОР',
+    dotClass: 'bg-amber-500 animate-ping',
+    badgeClass: 'border-amber-500/50 text-amber-300 bg-black/90 animate-pulse',
   },
   disconnected: {
-    label: 'ОЖИДАНИЕ',
+    label: 'ГОТОВ // ОЖИДАНИЕ',
     dotClass: 'bg-zinc-500',
-    badgeClass: 'border-zinc-700 text-zinc-400 bg-zinc-900/60',
+    badgeClass: 'border-zinc-700 text-zinc-400 bg-black/80',
   },
   error: {
     label: 'СБОЙ СЕТИ',
-    dotClass: 'bg-rose-500 animate-pulse',
-    badgeClass: 'border-rose-500/50 text-rose-300 bg-rose-950/40',
+    dotClass: 'bg-red-500 animate-pulse',
+    badgeClass: 'border-red-500/50 text-red-300 bg-black/90',
   },
 };
 
@@ -51,7 +51,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   uiFps = 60,
   latencyMs,
   isMicActive,
-  theme,
   onOpenSettings,
   onOpenDiagnostics,
   onDeepScan,
@@ -60,41 +59,41 @@ export const TopBar: React.FC<TopBarProps> = ({
   const currentStatus = STATUS_CONFIG[status] || STATUS_CONFIG.disconnected;
 
   return (
-    <header className="pointer-events-auto absolute top-0 left-0 right-0 z-30 flex items-center justify-between px-3 py-2 sm:px-6 sm:py-2.5 bg-gradient-to-b from-black/85 via-black/45 to-transparent backdrop-blur-[2px]">
-      {/* Brand & Connection Status */}
+    <header className="pointer-events-auto absolute top-0 left-0 right-0 z-30 flex items-center justify-between px-3 py-2 sm:px-6 sm:py-2.5 bg-gradient-to-b from-black/95 via-black/80 to-transparent backdrop-blur-sm border-b border-orange-500/20">
+      {/* Brand & Connection Status в пиксельном стиле */}
       <div className="flex items-center gap-3">
         <div className="flex items-center gap-2">
           <div className="relative flex h-2.5 w-2.5 items-center justify-center">
-            <span className={`absolute h-full w-full rounded-full ${currentStatus.dotClass}`} />
+            <span className={`absolute h-full w-full rounded-sm ${currentStatus.dotClass}`} />
           </div>
-          <span className="font-['Chakra_Petch'] text-sm sm:text-base font-bold tracking-wider text-white uppercase drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
-            LIVE SIGHT
+          <span className="font-['Silkscreen'] text-xs sm:text-sm font-bold tracking-widest text-white uppercase drop-shadow-[0_2px_8px_rgba(249,115,22,0.4)]">
+            LIVE SIGHT <span className="text-orange-500">// HUD</span>
           </span>
         </div>
 
         {/* Live Status Badge */}
-        <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] sm:text-[11px] font-['JetBrains_Mono'] font-medium border backdrop-blur-md ${currentStatus.badgeClass}`}>
-          <Radio className="h-3 w-3" />
+        <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded-sm text-[10px] font-['Silkscreen'] font-medium border ${currentStatus.badgeClass}`}>
+          <Radio className="h-3 w-3 text-orange-400" />
           <span>{currentStatus.label}</span>
         </div>
       </div>
 
-      {/* Clean Telemetry Metrics (только самое важное) */}
-      <div className="hidden sm:flex items-center gap-3 text-xs font-['JetBrains_Mono'] text-zinc-300 bg-black/50 border border-white/10 px-3 py-1 rounded-md backdrop-blur-md">
+      {/* Clean Telemetry Metrics (Оранжевый, Серый, Белый, Черный) */}
+      <div className="hidden sm:flex items-center gap-3 text-xs font-['JetBrains_Mono'] text-zinc-300 bg-black/90 border border-orange-500/30 px-3 py-1 rounded-sm shadow-md">
         {/* Model */}
         <div className="flex items-center gap-1.5">
-          <Cpu className="h-3.5 w-3.5 text-cyan-400" />
-          <span className="text-white font-medium text-[11px]">
-            {model.includes('extended') ? 'Gemini Thinking' : 'Gemini 3.8'}
+          <Cpu className="h-3.5 w-3.5 text-orange-400" />
+          <span className="text-white font-medium text-[11px] font-['Silkscreen']">
+            {model.includes('extended') ? 'GEMINI THINK' : 'GEMINI 3.8'}
           </span>
         </div>
 
-        <div className="h-3 w-[1px] bg-white/10" />
+        <div className="h-3 w-[1px] bg-zinc-800" />
 
         {/* UI FPS & Stream FPS */}
         <div className="flex items-center gap-1.5">
-          <Camera className="h-3.5 w-3.5 text-emerald-400" />
-          <span className="text-emerald-300 font-medium">
+          <Camera className="h-3.5 w-3.5 text-zinc-300" />
+          <span className="text-white font-bold font-['Silkscreen'] text-[11px]">
             {uiFps ? `${uiFps} FPS` : '60 FPS'}
           </span>
           <span className="text-[10px] text-zinc-400">
@@ -102,20 +101,24 @@ export const TopBar: React.FC<TopBarProps> = ({
           </span>
         </div>
 
-        <div className="h-3 w-[1px] bg-white/10" />
+        <div className="h-3 w-[1px] bg-zinc-800" />
 
         {/* Latency */}
         <div className="flex items-center gap-1.5">
-          <Activity className="h-3.5 w-3.5 text-amber-400" />
-          <span className="text-amber-300 font-medium">{latencyMs > 0 ? `${latencyMs} мс` : 'N/A'}</span>
+          <Activity className="h-3.5 w-3.5 text-orange-400" />
+          <span className="text-orange-300 font-bold font-['Silkscreen'] text-[11px]">
+            {latencyMs > 0 ? `${latencyMs} МС` : 'OK'}
+          </span>
         </div>
 
-        <div className="h-3 w-[1px] bg-white/10" />
+        <div className="h-3 w-[1px] bg-zinc-800" />
 
         {/* Mic Indicator */}
         <div className="flex items-center gap-1.5">
-          <span className={`h-2 w-2 rounded-full ${isMicActive ? 'bg-rose-500 animate-pulse' : 'bg-zinc-600'}`} />
-          <span className="text-[10px] text-zinc-400 uppercase">{isMicActive ? 'МИКРОФОН' : 'БЕЗ ЗВУКА'}</span>
+          <span className={`h-2 w-2 rounded-sm ${isMicActive ? 'bg-orange-500 animate-pulse' : 'bg-zinc-600'}`} />
+          <span className="text-[10px] text-zinc-400 uppercase font-['Silkscreen']">
+            {isMicActive ? 'MIC ON' : 'MUTE'}
+          </span>
         </div>
       </div>
 
@@ -125,10 +128,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           onClick={onDeepScan}
           disabled={isScanning}
-          title="Глубокий анализ сцены через Gemini"
-          className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-['JetBrains_Mono'] font-medium text-cyan-300 bg-cyan-950/60 hover:bg-cyan-900/70 active:scale-95 border border-cyan-500/40 rounded transition-all shadow-[0_0_12px_rgba(6,182,212,0.15)]"
+          title="Глубокий анализ кадра через Gemini"
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-['Silkscreen'] font-bold text-orange-400 bg-black/90 hover:bg-orange-950/60 active:scale-95 border border-orange-500/50 rounded-sm transition-all shadow-[0_0_12px_rgba(249,115,22,0.25)]"
         >
-          <ScanEye className={`h-3.5 w-3.5 ${isScanning ? 'animate-spin text-cyan-200' : ''}`} />
+          <ScanEye className={`h-3.5 w-3.5 ${isScanning ? 'animate-spin text-orange-200' : ''}`} />
           <span className="hidden sm:inline">{isScanning ? 'АНАЛИЗ...' : 'СКАН СЦЕНЫ'}</span>
         </button>
 
@@ -136,7 +139,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           onClick={onOpenDiagnostics}
           title="Диагностика системы"
-          className="flex items-center justify-center h-8 w-8 rounded border border-white/10 bg-black/40 text-zinc-300 hover:text-white hover:bg-black/60 active:scale-95 transition-all backdrop-blur-md"
+          className="flex items-center justify-center h-8 w-8 rounded-sm border border-zinc-700 bg-black/80 text-zinc-300 hover:text-white hover:border-orange-500/50 active:scale-95 transition-all"
         >
           <BarChart3 className="h-4 w-4" />
         </button>
@@ -145,7 +148,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           onClick={onOpenSettings}
           title="Настройки"
-          className="flex items-center justify-center h-8 w-8 rounded border border-white/10 bg-black/40 text-zinc-300 hover:text-white hover:bg-black/60 active:scale-95 transition-all backdrop-blur-md"
+          className="flex items-center justify-center h-8 w-8 rounded-sm border border-zinc-700 bg-black/80 text-zinc-300 hover:text-white hover:border-orange-500/50 active:scale-95 transition-all"
         >
           <Settings className="h-4 w-4" />
         </button>

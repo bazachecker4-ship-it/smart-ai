@@ -1,6 +1,7 @@
 /**
  * LIVE SIGHT — Full Real-Time Multimodal AI Vision & Voice System
- * Powered by Gemini Live API (@google/genai)
+ * Spatial Cybernetic HUD Edition
+ * Colors: Tactical Orange, Gray, White, Deep Black
  */
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
@@ -26,7 +27,7 @@ import {
   ChatMessage,
   SystemDiagnostics,
 } from './types';
-import { ShieldAlert, VideoOff, Play, RefreshCw, Sparkles } from 'lucide-react';
+import { AlertTriangle, Power } from 'lucide-react';
 
 const DEFAULT_SETTINGS: AppSettings = {
   model: 'gemini-3.8-live',
@@ -36,9 +37,11 @@ const DEFAULT_SETTINGS: AppSettings = {
   jpegQuality: 0.75,
   facingMode: 'environment',
   soundEffects: true,
-  theme: 'cyan',
+  theme: 'orange',
   showHUD: true,
   enableLocalCV: true,
+  arFilterMode: 'all',
+  handsFreeEnabled: true,
 };
 
 export default function App() {
@@ -46,9 +49,9 @@ export default function App() {
     try {
       const saved = localStorage.getItem('livesight_settings');
       const parsed = saved ? JSON.parse(saved) : {};
-      return { ...DEFAULT_SETTINGS, ...parsed, enableLocalCV: true };
+      return { ...DEFAULT_SETTINGS, ...parsed, theme: 'orange', enableLocalCV: true };
     } catch {
-      return { ...DEFAULT_SETTINGS, enableLocalCV: true };
+      return { ...DEFAULT_SETTINGS, theme: 'orange', enableLocalCV: true };
     }
   });
 
@@ -61,9 +64,10 @@ export default function App() {
   const [showHUD, setShowHUD] = useState<boolean>(settings.showHUD);
   const [isDeepScanning, setIsDeepScanning] = useState<boolean>(false);
 
-  // Audio Levels for UI Reactive Animations
+  // Audio Levels & VAD for UI Reactive Animations
   const [audioInputLevel, setAudioInputLevel] = useState<number>(0);
   const [audioOutputLevel, setAudioOutputLevel] = useState<number>(0);
+  const [noiseFloor, setNoiseFloor] = useState<number>(0.02);
   const [isAiSpeaking, setIsAiSpeaking] = useState<boolean>(false);
   const [isUserSpeaking, setIsUserSpeaking] = useState<boolean>(false);
 
@@ -72,6 +76,7 @@ export default function App() {
   const [uiFps, setUiFps] = useState<number>(60);
   const [latencyMs, setLatencyMs] = useState<number>(0);
   const [detectedObjects, setDetectedObjects] = useState<DetectedObject[]>([]);
+  const [lockedTargetId, setLockedTargetId] = useState<string | null>(null);
   const [sceneObservation, setSceneObservation] = useState<string | null>(null);
 
   // Dialogue & Transcriptions
@@ -90,7 +95,7 @@ export default function App() {
   const [lastError, setLastError] = useState<string | null>(null);
   const [serverHasApiKey, setServerHasApiKey] = useState<boolean>(true);
 
-  // Refs for persistent managers and video elements
+  // Persistent managers
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const cameraManagerRef = useRef<CameraManager>(new CameraManager(settings.facingMode));
   const audioManagerRef = useRef<AudioManager>(new AudioManager());
@@ -115,6 +120,9 @@ export default function App() {
     if (updates.jpegQuality !== undefined) {
       frameProcessorRef.current.setQuality(updates.jpegQuality);
     }
+    if (updates.handsFreeEnabled !== undefined) {
+      audioManagerRef.current.setHandsFree(updates.handsFreeEnabled);
+    }
   };
 
   // Check backend health & API key status
@@ -132,14 +140,6 @@ export default function App() {
 
   useEffect(() => {
     checkBackendHealth();
-    const timer = setTimeout(() => {
-      startSensors().then(() => {
-        initiateLiveConnection();
-      }).catch((e) => {
-        console.warn('[LiveSight] Auto-start pending user interaction:', e);
-      });
-    }, 300);
-    return () => clearTimeout(timer);
   }, [checkBackendHealth]);
 
   // Асинхронный фоновый цикл компьютерного зрения (не блокирует 60 FPS интерфейса)
@@ -157,7 +157,7 @@ export default function App() {
       if (videoRef.current && cameraManagerRef.current.isReady()) {
         cvEngineRef.current.processFrameAsync(videoRef.current);
       }
-    }, 110); // ~9 раз в секунду в фоне, освобождая основной поток для честных 60 FPS
+    }, 110);
 
     return () => clearInterval(intervalId);
   }, [settings.enableLocalCV, hasStartedSensors]);
@@ -166,11 +166,13 @@ export default function App() {
   useEffect(() => {
     playbackManagerRef.current.setOnLevel((lvl) => {
       setAudioOutputLevel(lvl);
-      setIsAiSpeaking(lvl > 0.08);
+      const speaking = lvl > 0.08;
+      setIsAiSpeaking(speaking);
+      audioManagerRef.current.notifyPlaybackActive(speaking);
     });
   }, []);
 
-  // Initialize Sensors (Camera + Mic) on user click
+  // Initialize Sensors (Camera + Mic) on explicit user gesture
   const startSensors = async () => {
     setPermissionError(null);
     try {
@@ -178,14 +180,34 @@ export default function App() {
       playbackManagerRef.current.init();
       await playbackManagerRef.current.resumeIfNeeded();
 
+      // Запуск камеры с изолированной обработкой ошибки
       if (videoRef.current) {
         cameraManagerRef.current.setVideoElement(videoRef.current);
-        await cameraManagerRef.current.startCamera(facingMode);
+        try {
+          await cameraManagerRef.current.startCamera(facingMode);
+        } catch (camErr: any) {
+          console.warn('[LiveSight] Camera init error:', camErr);
+          setPermissionError(camErr?.message || 'Камера ожидает разрешения. Звук и диалог активны.');
+        }
       }
 
+      // Настройка Hands-Free адаптивного VAD
+      audioManagerRef.current.setHandsFree(settings.handsFreeEnabled ?? true);
+      audioManagerRef.current.setOnSpeechActivity((speaking, level, floor) => {
+        setIsUserSpeaking(speaking);
+        setAudioInputLevel(level);
+        setNoiseFloor(floor);
+      });
+
+      // Мгновенный Barge-in перехват
+      audioManagerRef.current.setOnBargeIn(() => {
+        playbackManagerRef.current.handleInterruption();
+        setIsAiSpeaking(false);
+      });
+
+      // Запуск захвата аудио с микрофона
       await audioManagerRef.current.start(
         (base64Pcm) => {
-          // Send 16kHz audio chunk to Gemini Live if session is connected
           if (liveClientRef.current && liveClientRef.current.getStatus() === 'connected') {
             liveClientRef.current.sendAudio(base64Pcm);
             setAudioChunksSent((c) => c + 1);
@@ -193,16 +215,13 @@ export default function App() {
         },
         (lvl) => {
           setAudioInputLevel(lvl);
-          setIsUserSpeaking(lvl > 0.12);
         }
       );
 
       setHasStartedSensors(true);
     } catch (err: any) {
       console.error('[LiveSight] Sensor init error:', err);
-      setPermissionError(
-        err?.message || 'Доступ к камере или микрофону отклонён. Разрешите доступ в браузере (требуется HTTPS).'
-      );
+      setPermissionError(err?.message || 'Доступ к микрофону заблокирован.');
     }
   };
 
@@ -215,8 +234,7 @@ export default function App() {
       return;
     }
 
-    if (status === 'connected' || status === 'connecting') {
-      // Disconnect
+    if (status === 'connected' || status === 'connecting' || status === 'reconnecting') {
       playUISound('beep', settings.soundEffects);
       frameProcessorRef.current.stop();
       if (liveClientRef.current) {
@@ -225,7 +243,6 @@ export default function App() {
       playbackManagerRef.current.handleInterruption();
       setStatus('disconnected');
     } else {
-      // Connect
       initiateLiveConnection();
     }
   };
@@ -240,13 +257,10 @@ export default function App() {
           setStatus(newStatus);
           if (newStatus === 'connected') {
             playUISound('connect', settings.soundEffects);
-          } else if (newStatus === 'error') {
-            playUISound('alert', settings.soundEffects);
           }
         },
         onSetupComplete: (modelName, voiceName) => {
-          console.log('[LiveSight] Setup complete with model:', modelName, 'voice:', voiceName);
-          // Start transmitting video frames in parallel with audio
+          console.log('[LiveSight] Connected with model:', modelName, 'voice:', voiceName);
           if (videoRef.current) {
             frameProcessorRef.current.start(videoRef.current, (base64Jpeg) => {
               if (liveClientRef.current && liveClientRef.current.getStatus() === 'connected') {
@@ -259,11 +273,9 @@ export default function App() {
           }
         },
         onAudioChunk: (base64Pcm) => {
-          // Play incoming 24kHz audio chunk immediately
           playbackManagerRef.current.queueAudioChunk(base64Pcm);
         },
         onInterrupted: () => {
-          console.log('[LiveSight] Interruption detected: cancelling playback');
           playbackManagerRef.current.handleInterruption();
           setIsAiSpeaking(false);
         },
@@ -278,7 +290,6 @@ export default function App() {
           cvEngineRef.current.incorporateGeminiInsight(text);
         },
         onTurnComplete: () => {
-          // Commit current user and model transcript to message history
           setCurrentInputTranscript((userText) => {
             if (userText.trim()) {
               setMessages((prev) => [
@@ -311,7 +322,6 @@ export default function App() {
         },
         onError: (errMsg) => {
           setLastError(errMsg);
-          playUISound('alert', settings.soundEffects);
         },
         onLatencyUpdate: (ms) => {
           setLatencyMs(ms);
@@ -354,6 +364,57 @@ export default function App() {
     }
   };
 
+  // Tap-to-inspect: нажатие на область экрана для фиксации фокуса и чтения текста
+  const handleScreenTap = (e: React.MouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button, [role="dialog"], input, textarea')) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const normX = (e.clientX - rect.left) / rect.width;
+    const normY = (e.clientY - rect.top) / rect.height;
+
+    const result = cvEngineRef.current.toggleLockAtCoords(normX, normY);
+    setLockedTargetId(result.lockedId);
+
+    if (result.lockedId && result.target) {
+      playUISound('beep', settings.soundEffects);
+      if (liveClientRef.current && status === 'connected') {
+        if (result.target.isTextCandidate || result.target.category === 'text' || result.target.category === 'document') {
+          liveClientRef.current.sendText('Прочитай и кратко назови текст или надпись, выделенную в фокусе перед камерой.');
+        } else {
+          liveClientRef.current.sendText(
+            `Обрати внимание на выделенный объект "${result.target.label}" перед камерой на расстоянии ${result.target.distanceMeters.toFixed(2)} м. Кратко опиши его суть в одном предложении.`
+          );
+        }
+      }
+    } else if (!result.lockedId) {
+      playUISound('click', settings.soundEffects);
+    }
+  };
+
+  // Переключение режима фильтрации AR
+  const handleCycleARFilter = () => {
+    const modes: Array<'all' | 'text' | 'objects'> = ['all', 'text', 'objects'];
+    const currentMode = settings.arFilterMode || 'all';
+    const nextIdx = (modes.indexOf(currentMode) + 1) % modes.length;
+    handleUpdateSettings({ arFilterMode: modes[nextIdx] });
+    playUISound('click', settings.soundEffects);
+  };
+
+  // Выбор цели из боковой панели
+  const handleSelectTargetFromPanel = (id: string) => {
+    const nextLocked = lockedTargetId === id ? null : id;
+    cvEngineRef.current.lockTarget(nextLocked);
+    setLockedTargetId(nextLocked);
+    playUISound(nextLocked ? 'beep' : 'click', settings.soundEffects);
+
+    if (nextLocked && status === 'connected' && liveClientRef.current) {
+      const target = detectedObjects.find((o) => o.id === nextLocked);
+      if (target) {
+        liveClientRef.current.sendText(`Посмотри на выбранный объект "${target.label}" (${target.distanceLabel}). Кратко назови его.`);
+      }
+    }
+  };
+
   // Send Text Prompt to Gemini Live
   const handleSendTextPrompt = (text: string) => {
     playUISound('click', settings.soundEffects);
@@ -369,15 +430,14 @@ export default function App() {
         },
       ]);
     } else {
-      // If not connected, start session and send
       initiateLiveConnection();
       setTimeout(() => {
         liveClientRef.current?.sendText(text);
-      }, 1500);
+      }, 1200);
     }
   };
 
-  // Deep Snapshot Scan (High-Res Multimodal Analysis)
+  // Deep Snapshot Scan
   const handleDeepScan = async () => {
     if (!videoRef.current) return;
     playUISound('beep', settings.soundEffects);
@@ -395,7 +455,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           imageBase64: snapshot,
-          prompt: 'Внимательно проанализируй кадр с камеры. Опиши на русском языке ключевые объекты, их удаленность, текст и происходящее в 2-3 емких предложениях.',
+          prompt: 'Внимательно проанализируй кадр с камеры. Опиши на русском языке ключевые объекты, их удаленность, текст и происходящее в 2 емких предложениях.',
           mode: settings.persona,
         }),
       });
@@ -435,25 +495,29 @@ export default function App() {
     lastLatencyMs: latencyMs,
     audioInputLevel,
     audioOutputLevel,
+    noiseFloor,
     lastError,
     serverHasApiKey,
   };
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-black select-none font-['Space_Grotesk']">
+    <div
+      onClick={handleScreenTap}
+      className="relative h-screen w-screen overflow-hidden bg-black select-none font-['JetBrains_Mono'] cursor-crosshair"
+    >
       {/* 1. CAMERA-FIRST: FULLSCREEN 100vw x 100vh VIDEO ELEMENT */}
       <video
         ref={videoRef}
         playsInline
         muted
         autoPlay
-        className={`absolute inset-0 h-full w-full object-cover z-0 transition-transform duration-500 ${
+        className={`absolute inset-0 h-full w-full object-cover z-0 transition-transform duration-500 pointer-events-none ${
           facingMode === 'user' ? 'scale-x-[-1]' : 'scale-x-100'
         }`}
       />
 
-      {/* Cybernetic Subtle CRT / HUD Scanline Texture */}
-      <div className="pointer-events-none absolute inset-0 z-5 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.25)_50%)] bg-[length:100%_4px] opacity-25" />
+      {/* Cybernetic Subtle CRT / HUD Scanline Texture в оранжево-серой гамме */}
+      <div className="pointer-events-none absolute inset-0 z-5 bg-[linear-gradient(rgba(249,115,22,0.03)_50%,rgba(0,0,0,0.35)_50%)] bg-[length:100%_4px] opacity-40" />
 
       {/* 2. HUD CANVAS OVERLAY (60 FPS) */}
       <HUDRenderer
@@ -461,26 +525,71 @@ export default function App() {
         audioInputLevel={audioInputLevel}
         audioOutputLevel={audioOutputLevel}
         isLiveConnected={status === 'connected'}
-        theme={settings.theme}
+        theme={settings.theme || 'orange'}
         showHUD={showHUD}
+        arFilterMode={settings.arFilterMode || 'all'}
+        isUserSpeaking={isUserSpeaking}
+        lockedTargetId={lockedTargetId}
         onFpsUpdate={setUiFps}
       />
 
-      {/* 3. АВТОМАТИЧЕСКИЙ СТАРТ СЕНСОРОВ ПРИ КЛИКЕ, ЕСЛИ БЛОКИРУЕТ AUTOPLAY */}
+      {/* 3. ПРОСТРАНСТВЕННЫЙ ЭКРАН АКТИВАЦИИ СИСТЕМЫ ПРИ ПЕРВОМ КЛИКЕ */}
       {!hasStartedSensors && (
         <div
           onClick={() => {
             startSensors().then(() => initiateLiveConnection());
           }}
-          className="absolute inset-0 z-40 flex items-end justify-center pb-24 bg-black/40 backdrop-blur-[1px] cursor-pointer"
+          className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/92 backdrop-blur-md cursor-pointer select-none px-4"
         >
-          <div className="px-5 py-3 rounded-full border border-cyan-500/50 bg-black/85 text-cyan-300 text-xs font-['JetBrains_Mono'] font-bold tracking-wider uppercase animate-bounce shadow-[0_0_20px_rgba(6,182,212,0.4)]">
-            КОСНИТЕСЬ ЭКРАНА ДЛЯ АКТИВАЦИИ ПОТОКА AI
+          <div className="relative flex flex-col items-center max-w-md w-full p-6 sm:p-8 border-2 border-orange-500/80 bg-black rounded-md shadow-[0_0_40px_rgba(249,115,22,0.35)] text-center space-y-4">
+            <div className="flex items-center gap-2 text-orange-400 font-['Silkscreen'] text-xs font-bold tracking-widest uppercase">
+              <span className="h-2 w-2 rounded-sm bg-orange-500 animate-ping" />
+              <span>LIVE SIGHT // SPATIAL HUD SYSTEM</span>
+            </div>
+
+            <h1 className="text-xl sm:text-2xl font-['Silkscreen'] text-white font-bold tracking-wider uppercase drop-shadow-md">
+              АКТИВАЦИЯ СИСТЕМЫ
+            </h1>
+
+            <p className="text-xs font-['JetBrains_Mono'] text-zinc-300 leading-relaxed">
+              Пространственный HUD реального времени: оптическое распознавание текста OCR, фиксация целей и непрерывный голосовой диалог Gemini Live без касания экрана.
+            </p>
+
+            <button
+              onClick={() => {
+                startSensors().then(() => initiateLiveConnection());
+              }}
+              className="w-full py-3.5 px-6 rounded-sm bg-orange-500 hover:bg-orange-400 text-black font-['Silkscreen'] font-bold text-xs tracking-widest uppercase transition-all shadow-[0_0_24px_rgba(249,115,22,0.6)] active:scale-95 flex items-center justify-center gap-2"
+            >
+              <Power className="h-4 w-4" />
+              <span>[ НАЖМИТЕ ДЛЯ СТАРТА ]</span>
+            </button>
+
+            <div className="text-[10px] font-['Silkscreen'] text-zinc-500 pt-1">
+              ЦВЕТА: ОРАНЖЕВЫЙ • СЕРЫЙ • БЕЛЫЙ • ЧЕРНЫЙ
+            </div>
           </div>
         </div>
       )}
 
-      {/* 4. TOP HUD BAR */}
+      {/* 4. ОПОВЕЩЕНИЕ О ДОСТУПЕ К КАМЕРЕ (ТОСТ) */}
+      {permissionError && (
+        <div className="pointer-events-auto absolute top-16 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-sm bg-black/95 border border-orange-500/80 text-orange-300 text-[10px] font-['Silkscreen'] shadow-xl flex items-center gap-2 max-w-[90vw]">
+          <AlertTriangle className="h-4 w-4 text-orange-400 shrink-0" />
+          <span className="truncate">{permissionError}</span>
+          <button
+            onClick={() => {
+              setPermissionError(null);
+              startSensors().then(() => initiateLiveConnection());
+            }}
+            className="underline text-white font-bold ml-2 hover:text-orange-400 shrink-0"
+          >
+            [ПОВТОРИТЬ]
+          </button>
+        </div>
+      )}
+
+      {/* 5. TOP HUD BAR */}
       <TopBar
         status={status}
         model={settings.model}
@@ -488,24 +597,25 @@ export default function App() {
         uiFps={uiFps}
         latencyMs={latencyMs}
         isMicActive={!isMicMuted && hasStartedSensors}
-        theme={settings.theme}
+        theme={settings.theme || 'orange'}
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenDiagnostics={() => setIsDiagnosticsOpen(true)}
         onDeepScan={handleDeepScan}
         isScanning={isDeepScanning}
       />
 
-      {/* 5. LEFT HUD PANEL: OPTICAL CV & SCENE SENSORS */}
+      {/* 6. LEFT HUD PANEL: OPTICAL CV & SCENE SENSORS */}
       {showHUD && (
         <LeftPanel
           objects={detectedObjects}
           sceneDescription={sceneObservation}
           cameraFacing={facingMode}
           fps={videoFps}
+          onSelectTarget={handleSelectTargetFromPanel}
         />
       )}
 
-      {/* 6. RIGHT HUD PANEL: VOICE DIALOGUE & TRANSCRIPTS */}
+      {/* 7. RIGHT HUD PANEL: VOICE DIALOGUE & TRANSCRIPTS */}
       {showHUD && (
         <RightPanel
           messages={messages}
@@ -518,7 +628,7 @@ export default function App() {
         />
       )}
 
-      {/* 7. BOTTOM CONTROLS & ACTION BAR */}
+      {/* 8. BOTTOM CONTROLS & ACTION BAR */}
       <BottomControls
         status={status}
         isMuted={isMicMuted}
@@ -532,9 +642,12 @@ export default function App() {
         onToggleHUD={() => setShowHUD(!showHUD)}
         audioInputLevel={audioInputLevel}
         audioOutputLevel={audioOutputLevel}
+        arFilterMode={settings.arFilterMode || 'all'}
+        onCycleFilterMode={handleCycleARFilter}
+        isUserSpeaking={isUserSpeaking}
       />
 
-      {/* 8. MODALS & OVERLAYS */}
+      {/* 9. MODALS & OVERLAYS */}
       <DiagnosticsModal
         isOpen={isDiagnosticsOpen}
         onClose={() => setIsDiagnosticsOpen(false)}
@@ -547,7 +660,7 @@ export default function App() {
         onClose={() => setIsSettingsOpen(false)}
         settings={settings}
         onUpdateSettings={handleUpdateSettings}
-        isSessionActive={status === 'connected' || status === 'connecting'}
+        isSessionActive={status === 'connected' || status === 'connecting' || status === 'reconnecting'}
       />
 
       <TextPromptModal

@@ -4,9 +4,11 @@ export type AssistantPersona = 'copilot' | 'tactical' | 'analyst';
 
 export type VoiceName = 'Zephyr' | 'Puck' | 'Charon' | 'Kore' | 'Fenrir';
 
-export type HUDTheme = 'cyan' | 'emerald' | 'amber' | 'violet';
+export type HUDTheme = 'orange' | 'amber' | 'mono' | 'cyber' | 'cyan';
 
 export type DepthZone = 'ближняя' | 'средняя' | 'дальняя';
+
+export type ARFilterMode = 'all' | 'text' | 'objects';
 
 export interface AppSettings {
   model: string;
@@ -19,6 +21,8 @@ export interface AppSettings {
   theme: HUDTheme;
   showHUD: boolean;
   enableLocalCV: boolean;
+  arFilterMode?: ARFilterMode;
+  handsFreeEnabled?: boolean;
 }
 
 export interface DetectedObject {
@@ -29,6 +33,10 @@ export interface DetectedObject {
   category: 'human' | 'device' | 'document' | 'item' | 'motion' | 'text';
   timestamp: number;
   trackingId: number;
+  // OCR & Detail tracking
+  isTextCandidate?: boolean;
+  isLockedFocus?: boolean;
+  detailNote?: string;
   // Distance / Depth telemetry
   distanceMeters: number; // e.g. 0.75, 1.40, 2.80
   distanceLabel: string; // e.g. "0.8 м (Ближняя)"
@@ -65,6 +73,7 @@ export interface SystemDiagnostics {
   lastLatencyMs: number;
   audioInputLevel: number;
   audioOutputLevel: number;
+  noiseFloor?: number;
   lastError: string | null;
   serverHasApiKey: boolean;
 }

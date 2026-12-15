@@ -9,6 +9,44 @@ export class AudioManager {
   private onChunkCallback: ((base64: string) => void) | null = null;
   private onLevelCallback: ((level: number) => void) | null = null;
 
+  // Адаптивный VAD (Voice Activity Detection)
+  private isHandsFree: boolean = true;
+  private noiseFloor: number = 0.02;
+  private isSpeakingState: boolean = false;
+  private lastSpeechTime: number = 0;
+  private hangoverMs: number = 650; // время удержания активности речи при микропаузах
+  private isModelPlaybackActive: boolean = false;
+  private onSpeechActivityCallback: ((isSpeaking: boolean, level: number, noiseFloor: number) => void) | null = null;
+  private onBargeInCallback: (() => void) | null = null;
+
+  setOnSpeechActivity(callback: (isSpeaking: boolean, level: number, noiseFloor: number) => void) {
+    this.onSpeechActivityCallback = callback;
+  }
+
+  setOnBargeIn(callback: () => void) {
+    this.onBargeInCallback = callback;
+  }
+
+  setHandsFree(enabled: boolean) {
+    this.isHandsFree = enabled;
+  }
+
+  getHandsFree(): boolean {
+    return this.isHandsFree;
+  }
+
+  getNoiseFloor(): number {
+    return this.noiseFloor;
+  }
+
+  isSpeaking(): boolean {
+    return this.isSpeakingState;
+  }
+
+  notifyPlaybackActive(active: boolean) {
+    this.isModelPlaybackActive = active;
+  }
+
   async start(
     onChunk: (base64: string) => void,
     onLevel?: (level: number) => void
@@ -42,11 +80,50 @@ export class AudioManager {
       this.processorNode.onaudioprocess = (e: AudioProcessingEvent) => {
         if (this.isMuted) {
           if (this.onLevelCallback) this.onLevelCallback(0);
+          if (this.isSpeakingState) {
+            this.isSpeakingState = false;
+            if (this.onSpeechActivityCallback) this.onSpeechActivityCallback(false, 0, this.noiseFloor);
+          }
           return;
         }
 
         const inputData = e.inputBuffer.getChannelData(0);
         const level = calculateRMS(inputData);
+
+        // 1. Адаптивная калибровка уровня фонового шума помещения
+        if (level < 0.05) {
+          this.noiseFloor = this.noiseFloor * 0.94 + level * 0.06;
+        }
+
+        // Динамический адаптивный порог активации голоса: выше шума помещения
+        const dynamicThreshold = Math.max(0.035, this.noiseFloor * 2.2 + 0.016);
+        const now = Date.now();
+
+        if (level >= dynamicThreshold) {
+          this.lastSpeechTime = now;
+          if (!this.isSpeakingState) {
+            this.isSpeakingState = true;
+            if (this.onSpeechActivityCallback) {
+              this.onSpeechActivityCallback(true, level, this.noiseFloor);
+            }
+          }
+
+          // Мгновенный Barge-in: если ассистент говорит, а человек начинает говорить
+          if (this.isModelPlaybackActive && level > dynamicThreshold * 1.25) {
+            if (this.onBargeInCallback) {
+              this.onBargeInCallback();
+            }
+          }
+        } else {
+          // Удержание активности речи (hangover), чтобы не рвать окончания фраз
+          if (this.isSpeakingState && now - this.lastSpeechTime > this.hangoverMs) {
+            this.isSpeakingState = false;
+            if (this.onSpeechActivityCallback) {
+              this.onSpeechActivityCallback(false, level, this.noiseFloor);
+            }
+          }
+        }
+
         if (this.onLevelCallback) {
           this.onLevelCallback(level);
         }
@@ -116,6 +193,7 @@ export class AudioManager {
       } catch (_) {}
       this.audioCtx = null;
     }
+    this.isSpeakingState = false;
     if (this.onLevelCallback) {
       this.onLevelCallback(0);
     }

@@ -18,8 +18,8 @@ export class GeminiLiveClient {
   private status: ConnectionStatus = 'disconnected';
   private callbacks: LiveClientCallbacks;
   private reconnectAttempts: number = 0;
-  private maxReconnectAttempts: number = 5;
   private reconnectTimer: any = null;
+  private pingInterval: any = null;
   private lastPingTime: number = 0;
   private activeModel: string = 'gemini-3.8-live';
   private activeVoice: VoiceName = 'Zephyr';
@@ -47,8 +47,19 @@ export class GeminiLiveClient {
     this.activeVoice = voice;
     this.activePersona = persona;
 
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.pingInterval) {
+      clearInterval(this.pingInterval);
+      this.pingInterval = null;
+    }
+
     if (this.ws) {
       try {
+        this.ws.onclose = null;
+        this.ws.onerror = null;
         this.ws.close();
       } catch (_) {}
       this.ws = null;
@@ -73,6 +84,14 @@ export class GeminiLiveClient {
           voice: this.activeVoice,
           persona: this.activePersona,
         });
+
+        // Регулярный heartbeat-пинг каждые 4 секунды от клиента для удержания соединения
+        this.pingInterval = setInterval(() => {
+          if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+            this.lastPingTime = performance.now();
+            this.send({ type: 'ping', timestamp: Date.now() });
+          }
+        }, 4000);
       };
 
       this.ws.onmessage = (event) => {
@@ -82,16 +101,16 @@ export class GeminiLiveClient {
           if (msg.type === 'setupComplete') {
             this.isSetupDone = true;
             const latency = Math.round(performance.now() - this.lastPingTime);
-            this.callbacks.onLatencyUpdate(latency);
+            this.callbacks.onLatencyUpdate(Math.max(10, Math.min(250, latency)));
             this.setStatus('connected');
             this.callbacks.onSetupComplete(msg.model || this.activeModel, msg.voice || this.activeVoice);
-          } else if (msg.type === 'heartbeat') {
-            // Keep-alive heartbeat от сервера
+          } else if (msg.type === 'heartbeat' || msg.type === 'pong') {
             if (this.lastPingTime > 0) {
               const rtt = Math.round(performance.now() - this.lastPingTime);
-              this.callbacks.onLatencyUpdate(Math.min(250, rtt));
+              this.callbacks.onLatencyUpdate(Math.max(10, Math.min(250, rtt)));
             }
-            this.lastPingTime = performance.now();
+          } else if (msg.type === 'sessionReconnecting') {
+            this.setStatus('reconnecting');
           } else if (msg.type === 'audio') {
             this.callbacks.onAudioChunk(msg.audio);
           } else if (msg.type === 'interrupted') {
@@ -105,8 +124,7 @@ export class GeminiLiveClient {
           } else if (msg.type === 'turnComplete') {
             this.callbacks.onTurnComplete();
           } else if (msg.type === 'error') {
-            console.error('[GeminiLiveClient] Ошибка сервера:', msg.error);
-            this.callbacks.onError(msg.error || 'Произошла ошибка связи');
+            console.warn('[GeminiLiveClient] Оповещение от сервера:', msg.error);
           } else if (msg.type === 'sessionClosed') {
             this.isSetupDone = false;
             if (!this.isExplicitDisconnect) {
@@ -119,13 +137,16 @@ export class GeminiLiveClient {
       };
 
       this.ws.onerror = (e) => {
-        console.error('[GeminiLiveClient] Ошибка WebSocket:', e);
-        this.callbacks.onError('Ошибка соединения WebSocket');
+        console.warn('[GeminiLiveClient] Предупреждение сокета (авто-восстановление):', e);
       };
 
       this.ws.onclose = () => {
-        console.log('[GeminiLiveClient] WebSocket закрыт');
+        console.log('[GeminiLiveClient] WebSocket закрыт, проверка авто-переподключения...');
         this.isSetupDone = false;
+        if (this.pingInterval) {
+          clearInterval(this.pingInterval);
+          this.pingInterval = null;
+        }
         if (!this.isExplicitDisconnect) {
           this.handleDisconnect();
         } else {
@@ -133,26 +154,31 @@ export class GeminiLiveClient {
         }
       };
     } catch (err: any) {
-      console.error('[GeminiLiveClient] Не удалось создать WebSocket:', err);
-      this.setStatus('error');
-      this.callbacks.onError(err?.message || 'Не удалось создать WebSocket соединение');
+      console.warn('[GeminiLiveClient] Ошибка создания сокета, повтор...', err);
+      this.handleDisconnect();
     }
   }
 
+  /**
+   * Непрерывное и надёжное авто-переподключение без прекращения попыток
+   */
   private handleDisconnect() {
     this.isSetupDone = false;
-    if (this.reconnectAttempts < this.maxReconnectAttempts) {
-      this.setStatus('reconnecting');
-      const delay = Math.min(1200 * Math.pow(1.5, this.reconnectAttempts), 8000);
-      this.reconnectAttempts++;
-      console.log(`[GeminiLiveClient] Повтор через ${delay}мс (попытка ${this.reconnectAttempts}/${this.maxReconnectAttempts})...`);
-      this.reconnectTimer = setTimeout(() => {
+    if (this.isExplicitDisconnect) return;
+
+    this.setStatus('reconnecting');
+    this.reconnectAttempts++;
+
+    // Быстрый и плавный интервал переподключения: 1с..2.5с
+    const delay = Math.min(1000 + this.reconnectAttempts * 250, 2500);
+    console.log(`[GeminiLiveClient] Восстановление связи через ${delay}мс (попытка ${this.reconnectAttempts})...`);
+
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = setTimeout(() => {
+      if (!this.isExplicitDisconnect) {
         this.connect(this.activeModel, this.activeVoice, this.activePersona);
-      }, delay);
-    } else {
-      this.setStatus('error');
-      this.callbacks.onError('Связь потеряна. Нажмите «ВКЛЮЧИТЬ AI» для повторного подключения.');
-    }
+      }
+    }, delay);
   }
 
   sendAudio(base64Pcm: string) {
@@ -192,9 +218,15 @@ export class GeminiLiveClient {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
+    if (this.pingInterval) {
+      clearInterval(this.pingInterval);
+      this.pingInterval = null;
+    }
     if (this.ws) {
       this.send({ type: 'teardown' });
       try {
+        this.ws.onclose = null;
+        this.ws.onerror = null;
         this.ws.close();
       } catch (_) {}
       this.ws = null;

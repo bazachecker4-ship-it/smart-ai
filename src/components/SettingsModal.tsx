@@ -37,10 +37,10 @@ const PERSONAS: Array<{ id: AssistantPersona; name: string; desc: string }> = [
 ];
 
 const THEMES: Array<{ id: HUDTheme; name: string; bg: string }> = [
-  { id: 'cyan', name: 'Кибер Неон', bg: 'bg-cyan-500' },
-  { id: 'emerald', name: 'Изумрудный', bg: 'bg-emerald-500' },
+  { id: 'orange', name: 'Оранжевый', bg: 'bg-orange-500' },
   { id: 'amber', name: 'Янтарный', bg: 'bg-amber-500' },
-  { id: 'violet', name: 'Фиолетовый', bg: 'bg-purple-500' },
+  { id: 'mono', name: 'Монохром', bg: 'bg-zinc-200' },
+  { id: 'cyber', name: 'Кибер Оранж', bg: 'bg-orange-600' },
 ];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -53,14 +53,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-      <div className="relative w-full max-w-xl max-h-[90vh] flex flex-col rounded-xl border border-cyan-500/30 bg-zinc-950 text-zinc-200 font-['JetBrains_Mono'] shadow-[0_16px_48px_rgba(0,0,0,0.8)] overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+      <div className="relative w-full max-w-xl max-h-[90vh] flex flex-col rounded-md border border-orange-500/40 bg-black text-zinc-200 font-['JetBrains_Mono'] shadow-[0_16px_48px_rgba(0,0,0,0.9)] overflow-hidden">
         {/* Шапка */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-black/60">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-orange-500/20 bg-black/80">
           <div className="flex items-center gap-2.5">
-            <Sliders className="h-4 w-4 text-cyan-400" />
-            <h2 className="font-['Chakra_Petch'] font-bold text-sm tracking-wider uppercase text-white">
-              НАСТРОЙКИ СИСТЕМЫ
+            <Sliders className="h-4 w-4 text-orange-500" />
+            <h2 className="font-['Silkscreen'] font-bold text-xs tracking-wider uppercase text-white">
+              НАСТРОЙКИ СИСТЕМЫ // CONFIG
             </h2>
           </div>
           <button
@@ -201,10 +201,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
+          {/* Режим фильтрации AR */}
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-white font-semibold uppercase text-[11px]">
+              <Eye className="h-3.5 w-3.5 text-amber-400" />
+              <span>Режим наложения AR</span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { id: 'all', label: 'Все слои' },
+                { id: 'text', label: 'Текст / OCR' },
+                { id: 'objects', label: 'Объекты' },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => onUpdateSettings({ arFilterMode: m.id as any })}
+                  className={`py-2 px-1 text-center rounded border transition-all truncate text-[10px] ${
+                    settings.arFilterMode === m.id
+                      ? 'border-amber-400 bg-amber-950/40 text-amber-200 font-bold'
+                      : 'border-white/10 bg-black/40 text-zinc-400 hover:border-white/20'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Цветовая схема HUD */}
           <div className="space-y-2">
             <div className="flex items-center gap-2 text-white font-semibold uppercase text-[11px]">
-              <Palette className="h-3.5 w-3.5 text-amber-400" />
+              <Palette className="h-3.5 w-3.5 text-cyan-400" />
               <span>Цветовая схема HUD</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -224,6 +252,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Голосовая активация диалога (Hands-Free VAD) */}
+          <div className="pt-2 border-t border-white/10 space-y-2">
+            <label className="flex items-center justify-between cursor-pointer">
+              <div>
+                <div className="font-semibold text-zinc-200">Голосовая активация диалога (Hands-Free)</div>
+                <div className="text-[10px] text-zinc-400">Автоматический диалог голосом без нажатия кнопок</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={settings.handsFreeEnabled ?? true}
+                onChange={(e) => onUpdateSettings({ handsFreeEnabled: e.target.checked })}
+                className="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-cyan-500 focus:ring-0"
+              />
+            </label>
           </div>
 
           {/* Звуковые эффекты */}

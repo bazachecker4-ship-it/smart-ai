@@ -22,19 +22,19 @@ export const DiagnosticsModal: React.FC<DiagnosticsModalProps> = ({
     : 'N/A';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-      <div className="relative w-full max-w-xl max-h-[90vh] flex flex-col rounded-xl border border-cyan-500/30 bg-zinc-950 text-zinc-200 font-['JetBrains_Mono'] shadow-[0_16px_48px_rgba(0,0,0,0.8)] overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+      <div className="relative w-full max-w-xl max-h-[90vh] flex flex-col rounded-md border border-orange-500/40 bg-black text-zinc-200 font-['JetBrains_Mono'] shadow-[0_16px_48px_rgba(0,0,0,0.9)] overflow-hidden">
         {/* Шапка */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-black/60">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-orange-500/20 bg-black/80">
           <div className="flex items-center gap-2.5">
-            <Activity className="h-4 w-4 text-cyan-400" />
-            <h2 className="font-['Chakra_Petch'] font-bold text-sm tracking-wider uppercase text-white">
-              ТЕХНИЧЕСКАЯ ДИАГНОСТИКА
+            <Activity className="h-4 w-4 text-orange-500" />
+            <h2 className="font-['Silkscreen'] font-bold text-xs tracking-wider uppercase text-white">
+              ТЕХНИЧЕСКАЯ ДИАГНОСТИКА // DIAGNOSTICS
             </h2>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
+            className="p-1 rounded-sm text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
           >
             <X className="h-5 w-5" />
           </button>
